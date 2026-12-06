@@ -103,6 +103,7 @@ Check_Claude() {
     fi
 }
 
+
 # --- Copilot ---
 Check_Copilot() {
     local raw_output=$(curl $IP_VER -s -L -A "${UA_Browser}" -w "\n%{url_effective}" --max-time 10 "https://copilot.com/")
