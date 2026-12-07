@@ -92,17 +92,24 @@ Check_Gemini() {
 
 # --- Claude ---
 Check_Claude() {
+    local trace=$(curl $IP_VER -s -A "${UA_Browser}" --max-time 10 "https://claude.ai/cdn-cgi/trace")
+    local countrycode=$(echo "$trace" | sed -n 's/^loc=\([A-Z]\{2\}\).*/\1/p' | head -n 1)
+
     local response=$(curl $IP_VER -s -L -A "${UA_Browser}" -o /dev/null -w '%{url_effective}' --max-time 10 "https://claude.ai/login")
-    
-    if [[ "$response" == *"claude.ai/login"* ]] || [[ "$response" == "https://claude.ai/" ]]; then
-        echo -e "Claude AI:\t\t${Font_Green}Yes${Font_Suffix}"
-    elif [[ "$response" == *"unavailable"* ]]; then
-        echo -e "Claude AI:\t\t${Font_Red}No${Font_Suffix}"
+
+    if [ -z "$response" ]; then
+        echo -e "Claude AI:\t\t${Font_Red}Failed${Font_Suffix}"
+        return
+    fi
+
+    if [[ "$response" == *"unavailable"* ]]; then
+        echo -e "Claude AI:\t\t${Font_Red}No (Region: ${countrycode:-Unknown})${Font_Suffix}"
+    elif [[ "$response" == *"claude.ai/login"* ]] || [[ "$response" == "https://claude.ai/" ]]; then
+        echo -e "Claude AI:\t\t${Font_Green}Yes (Region: ${countrycode:-Unknown})${Font_Suffix}"
     else
-        echo -e "Claude AI:\t\t${Font_Red}No${Font_Suffix}"
+        echo -e "Claude AI:\t\t${Font_Yellow}Unknown (Region: ${countrycode:-Unknown})${Font_Suffix}"
     fi
 }
-
 
 # --- Copilot ---
 Check_Copilot() {
