@@ -144,48 +144,65 @@ Check_DisneyPlus_Core() {
 
 # 3. YouTube Premium 检测
 Check_YouTube_Premium_Core() {
-    local IP_VER=$1
-    local LABEL=""
+    local IP_VER="$1"
+    local LABEL="[IPv${IP_VER#-}] YouTube:   "
+    local TEMP_BODY
+    local STATUS_CODE
+    local region
+
+    TEMP_BODY=$(mktemp) || return 1
     
-    if [[ "$IP_VER" == "-4" ]]; then
-        LABEL="[IPv4] YouTube:  "
-    else
-        LABEL="[IPv6] YouTube:  "
-    fi
+    if ! STATUS_CODE=$(curl "$IP_VER" \
+        --user-agent "$UA" \
+        --connect-timeout 5 \
+        --max-time 10 \
+        --retry 1 \
+        --compressed \
+        -sSL \
+        -H "Accept-Language: en-US,en;q=0.9" \
+        -b "CONSENT=YES+cb.20220301-11-p0.en+FX+700; SOCS=CAI" \
+        -o "$TEMP_BODY" \
+        -w "%{http_code}" \
+        "https://www.youtube.com/premium"); then
 
-    local tmpresult1=$(curl $IP_VER --user-agent "$UA" --max-time 10 -sSL -H "Accept-Language: en" -b "YSC=BiCUU3-5Gdk; CONSENT=YES+cb.20220301-11-p0.en+FX+700; GPS=1; VISITOR_INFO1_LIVE=4VwPMkB7W5A; PREF=tz=Asia.Shanghai; _gcl_au=1.1.1809531354.1646633279" "https://www.youtube.com/premium" 2>&1)
-    local tmpresult2=$(curl $IP_VER --user-agent "$UA" --max-time 10 -sSL -H "Accept-Language: en" "https://www.youtube.com/premium" 2>&1)
-    local tmpresult="$tmpresult1:$tmpresult2"
-
-    if [[ "$tmpresult" == "curl"* ]] || [[ -z "$tmpresult1" ]]; then
-        echo -e "${LABEL} ${Font_Red}检测失败 (网络连接错误)${Font_Suffix}"
+        echo -e "${LABEL}${Font_Red}检测失败 (网络连接错误)${Font_Suffix}"
+        rm -f "$TEMP_BODY"
         return
     fi
-
-    local isCN=$(echo "$tmpresult" | grep 'www.google.cn')
-    if [ -n "$isCN" ]; then
-        echo -e "${LABEL} ${Font_Red}不支持解锁 (区域限制: CN)${Font_Suffix}"
-        return
+    region=$(grep -Eo '"GL"[[:space:]]*:[[:space:]]*"[A-Z]{2}"' \
+        "$TEMP_BODY" | head -n 1 | cut -d'"' -f4)
+    if [[ -z "$region" ]]; then
+        region=$(grep -Eo '"countryCode"[[:space:]]*:[[:space:]]*"[A-Z]{2}"' \
+            "$TEMP_BODY" | head -n 1 | cut -d'"' -f4)
     fi
 
-    # 使用 grep -Eo 精确提取并配合 head -n 1 防止多行重复输出
-    local region=$(echo "$tmpresult" | grep -Eo '"countryCode":"[^"]*"' | head -n 1 | cut -d'"' -f4)
-    local isAvailable=$(echo "$tmpresult" | grep 'purchaseButtonOverride')
-    local isAvailable2=$(echo "$tmpresult" | grep "Start trial")
+    if [[ -z "$region" ]]; then
+        region=$(grep -Eo '"gl"[[:space:]]*:[[:space:]]*"[A-Z]{2}"' \
+            "$TEMP_BODY" | head -n 1 | cut -d'"' -f4)
+    fi
 
-    if [ -n "$isAvailable" ] || [ -n "$isAvailable2" ] || [ -n "$region" ]; then
-        if [ -n "$region" ]; then
-            echo -e "${LABEL} ${Font_Green}已解锁 (解锁地区: $region)${Font_Suffix}"
+    if [[ "$STATUS_CODE" == "200" && -s "$TEMP_BODY" ]]; then
+
+        if [[ -n "$region" ]]; then
+            echo -e "${LABEL}${Font_Green}已解锁 (解锁地区: $region)${Font_Suffix}"
         else
-            echo -e "${LABEL} ${Font_Green}已解锁${Font_Suffix}"
+            echo -e "${LABEL}${Font_Green}已解锁 (解锁地区: Unknown)${Font_Suffix}"
         fi
+
+    elif [[ "$STATUS_CODE" == "403" ]]; then
+        echo -e "${LABEL}${Font_Red}不支持解锁 (HTTP 403)${Font_Suffix}"
+
+    elif [[ "$STATUS_CODE" == "429" ]]; then
+        echo -e "${LABEL}${Font_Yellow}请求频率受限 (HTTP 429)${Font_Suffix}"
+
+    elif [[ "$STATUS_CODE" == "000" ]]; then
+        echo -e "${LABEL}${Font_Red}检测失败 (网络连接错误)${Font_Suffix}"
+
     else
-        if [ -n "$region" ]; then
-            echo -e "${LABEL} ${Font_Red}不支持解锁 (解锁地区: $region)${Font_Suffix}"
-        else
-            echo -e "${LABEL} ${Font_Red}不支持解锁${Font_Suffix}"
-        fi
+        echo -e "${LABEL}${Font_Red}不支持解锁 (HTTP $STATUS_CODE)${Font_Suffix}"
     fi
+
+    rm -f "$TEMP_BODY"
 }
 
 # --- 主程序执行 ---
